@@ -1358,10 +1358,7 @@ std::optional<PatchManager::SelectedUpdate> PatchManager::SelectUpdate(
         const auto name = slot == ContentProviderUnionSlot::SDMC ? "Update (SDMC)" : "Update (NAND)";
         if (provider && std::ranges::find(disabled, name) == disabled.end() &&
             provider->HasEntry(update_tid, ContentRecordType::Program)) {
-            const auto version = provider->GetEntryVersion(update_tid);
-            if (!version || !IsVersionedExternalUpdateDisabled(disabled, *version)) {
-                return SelectedUpdate{provider, update_tid, std::nullopt};
-            }
+            return SelectedUpdate{provider, update_tid, std::nullopt};
         }
     }
     // Old frontend scans may have registered an update without a CNMT version.
@@ -1973,7 +1970,10 @@ VirtualFile PatchManager::PatchRomFS(const NCA* base_nca, VirtualFile base_romfs
             romfs = patched.GetRomFS();
         }
     } else if (!update && packed_update_raw && base_nca &&
-               std::ranges::find(disabled, "Update") == disabled.end()) {
+               std::ranges::find(disabled, "Update") == disabled.end() &&
+               std::ranges::none_of(disabled, [](const std::string& entry) {
+                   return entry.starts_with("Update@");
+               })) {
         const NCA packed{packed_update_raw, base_nca};
         if (packed.GetStatus() == Loader::ResultStatus::Success && packed.GetRomFS()) {
             LOG_INFO(Loader, "    RomFS: Update (PACKED) applied successfully");
