@@ -1284,6 +1284,10 @@ VirtualDir PatchManager::GetModificationLoadRoot(bool sdmc) const {
 
 std::vector<std::string> PatchManager::GetDisabledAddons() const {
     auto disabled = Settings::values.disabled_addons[title_id];
+    if (const auto base_tid = GetBaseTitleID(title_id); base_tid != title_id) {
+        const auto& base_disabled = Settings::values.disabled_addons[base_tid];
+        disabled.insert(disabled.end(), base_disabled.begin(), base_disabled.end());
+    }
     if (parent_title_id) {
         const auto& shared = Settings::values.disabled_addons[*parent_title_id];
         disabled.insert(disabled.end(), shared.begin(), shared.end());
@@ -1324,7 +1328,10 @@ std::optional<PatchManager::SelectedUpdate> PatchManager::SelectUpdate(
     const auto* content_union = content_provider.AsUnion();
     if (!content_union) {
         if (content_provider.HasEntry(update_tid, ContentRecordType::Program)) {
-            return SelectedUpdate{&content_provider, update_tid, std::nullopt};
+            const auto version = content_provider.GetEntryVersion(update_tid);
+            if (!version || !IsVersionedExternalUpdateDisabled(disabled, *version)) {
+                return SelectedUpdate{&content_provider, update_tid, std::nullopt};
+            }
         }
         return std::nullopt;
     }
@@ -1351,12 +1358,18 @@ std::optional<PatchManager::SelectedUpdate> PatchManager::SelectUpdate(
         const auto name = slot == ContentProviderUnionSlot::SDMC ? "Update (SDMC)" : "Update (NAND)";
         if (provider && std::ranges::find(disabled, name) == disabled.end() &&
             provider->HasEntry(update_tid, ContentRecordType::Program)) {
-            return SelectedUpdate{provider, update_tid, std::nullopt};
+            const auto version = provider->GetEntryVersion(update_tid);
+            if (!version || !IsVersionedExternalUpdateDisabled(disabled, *version)) {
+                return SelectedUpdate{provider, update_tid, std::nullopt};
+            }
         }
     }
     // Old frontend scans may have registered an update without a CNMT version.
     if (versions.empty() && manual && manual->HasEntry(update_tid, ContentRecordType::Program)) {
-        return SelectedUpdate{manual, update_tid, std::nullopt};
+        const auto version = manual->GetEntryVersion(update_tid);
+        if (!version || !IsVersionedExternalUpdateDisabled(disabled, *version)) {
+            return SelectedUpdate{manual, update_tid, std::nullopt};
+        }
     }
     return std::nullopt;
 }
